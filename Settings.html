@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Google Sans', 'Segoe UI', Roboto, Arial, sans-serif;
+      font-size: 14px; color: #202124; padding: 20px; background: #fff;
+    }
+    h2 { font-size: 18px; font-weight: 600; color: #1a73e8; margin-bottom: 16px; }
+    .group { margin-bottom: 18px; }
+    .group-title {
+      font-size: 12px; font-weight: 700; color: #5f6368; text-transform: uppercase;
+      letter-spacing: 0.6px; margin-bottom: 8px; padding-bottom: 4px; border-bottom: 1px solid #e8eaed;
+    }
+    label { display: block; font-size: 12px; font-weight: 500; color: #3c4043; margin-bottom: 3px; margin-top: 10px; }
+    input[type="text"], input[type="password"], select {
+      width: 100%; padding: 8px 10px; border: 1px solid #dadce0; border-radius: 6px;
+      font-size: 13px; background: #f8f9fa; outline: none; transition: border 0.2s;
+    }
+    input:focus, select:focus { border-color: #1a73e8; background: #fff; }
+    .hint { font-size: 11px; color: #80868b; margin-top: 2px; }
+    .btn-row { margin-top: 18px; display: flex; gap: 10px; }
+    .btn {
+      padding: 10px 24px; border: none; border-radius: 6px;
+      font-size: 14px; font-weight: 500; cursor: pointer; transition: all 0.15s;
+    }
+    .btn-primary { background: #1a73e8; color: #fff; }
+    .btn-primary:hover { background: #1557b0; }
+    .btn-secondary { background: #f1f3f4; color: #202124; }
+    .btn-secondary:hover { background: #e8eaed; }
+    #status { margin-top: 10px; font-size: 13px; min-height: 18px; }
+    #status.ok { color: #137333; }
+    #status.err { color: #d93025; }
+  </style>
+</head>
+<body>
+  <h2>Settings</h2>
+
+  <div class="group">
+    <div class="group-title">API Keys (optional)</div>
+    <label for="esvApiKey">ESV API Key</label>
+    <input type="password" id="esvApiKey" placeholder="Enter your ESV API key">
+    <p class="hint">Get one free at <a href="https://api.esv.org/" target="_blank">api.esv.org</a></p>
+
+    <label for="bibleApiKey">api.bible API Key</label>
+    <input type="password" id="bibleApiKey" placeholder="Enter your api.bible API key">
+    <p class="hint">Get one free at <a href="https://scripture.api.bible/" target="_blank">scripture.api.bible</a></p>
+  </div>
+
+  <div class="group">
+    <div class="group-title">Defaults</div>
+    <label for="defaultTranslation">Default Translation</label>
+    <select id="defaultTranslation"></select>
+
+    <label for="translationCategory">Translation Filter</label>
+    <select id="translationCategory">
+      <option value="main">Main (ESV, KJV, BSB, WEB, ASV, Greek, Hebrew, Interlinear)</option>
+      <option value="english">English Only</option>
+      <option value="ancient">Ancient Languages (Greek, Hebrew, Interlinear)</option>
+      <option value="all">Show All Translations</option>
+    </select>
+  </div>
+
+  <div class="btn-row">
+    <button class="btn btn-primary" onclick="save()">Save Settings</button>
+    <button class="btn btn-secondary" onclick="google.script.host.close()">Cancel</button>
+  </div>
+  <div id="status"></div>
+
+  <script>
+    // Load existing settings
+    google.script.run.withSuccessHandler(function(settings) {
+      document.getElementById('esvApiKey').value = settings.esvApiKey || '';
+      document.getElementById('bibleApiKey').value = settings.bibleApiKey || '';
+      document.getElementById('translationCategory').value = settings.translationCategory || 'main';
+
+      // Populate translation dropdown
+      google.script.run.withSuccessHandler(function(translations) {
+        var sel = document.getElementById('defaultTranslation');
+        var keys = Object.keys(translations).sort(function(a,b) {
+          return translations[a].displayName.localeCompare(translations[b].displayName);
+        });
+        for (var i = 0; i < keys.length; i++) {
+          var opt = document.createElement('option');
+          opt.value = keys[i];
+          opt.textContent = translations[keys[i]].displayName;
+          if (keys[i] === (settings.defaultTranslation || 'bsb')) opt.selected = true;
+          sel.appendChild(opt);
+        }
+      }).getTranslations('all');
+    }).getSettings();
+
+    function save() {
+      var s = {
+        esvApiKey: document.getElementById('esvApiKey').value.trim(),
+        bibleApiKey: document.getElementById('bibleApiKey').value.trim(),
+        defaultTranslation: document.getElementById('defaultTranslation').value,
+        translationCategory: document.getElementById('translationCategory').value,
+        customTranslations: '{}'
+      };
+      google.script.run.withSuccessHandler(function(msg) {
+        var el = document.getElementById('status');
+        el.className = 'ok';
+        el.textContent = 'Settings saved!';
+        setTimeout(function() { google.script.host.close(); }, 800);
+      }).withFailureHandler(function(err) {
+        var el = document.getElementById('status');
+        el.className = 'err';
+        el.textContent = 'Error: ' + err.message;
+      }).saveSettings(s);
+    }
+  </script>
+</body>
+</html>

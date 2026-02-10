@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Google Sans', 'Segoe UI', Roboto, Arial, sans-serif;
+      font-size: 14px; color: #202124; padding: 12px;
+      background: #fff; line-height: 1.5;
+    }
+    h3 { font-size: 15px; font-weight: 600; margin-bottom: 8px; color: #1a73e8; }
+    .section { margin-bottom: 14px; }
+    label { display: block; font-size: 11px; font-weight: 600; color: #5f6368; margin-bottom: 4px; text-transform: uppercase; letter-spacing: 0.5px; }
+    input[type="text"], select {
+      width: 100%; padding: 8px 10px; border: 1px solid #dadce0; border-radius: 6px;
+      font-size: 13px; background: #f8f9fa; outline: none; transition: border 0.2s;
+    }
+    input[type="text"]:focus, select:focus { border-color: #1a73e8; background: #fff; }
+    .btn {
+      display: inline-flex; align-items: center; gap: 4px;
+      padding: 8px 16px; border: none; border-radius: 6px;
+      font-size: 13px; font-weight: 500; cursor: pointer; transition: all 0.15s;
+    }
+    .btn-primary { background: #1a73e8; color: #fff; }
+    .btn-primary:hover { background: #1557b0; }
+    .btn-secondary { background: #f1f3f4; color: #202124; }
+    .btn-secondary:hover { background: #e8eaed; }
+    .btn-icon { background: none; border: none; cursor: pointer; padding: 6px; border-radius: 50%; font-size: 16px; }
+    .btn-icon:hover { background: #f1f3f4; }
+    .btn-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+
+    #status { font-size: 12px; color: #5f6368; margin-top: 6px; min-height: 16px; }
+    #status.error { color: #d93025; }
+
+    .verse-header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding: 8px 0; border-bottom: 1px solid #e8eaed; margin-bottom: 8px;
+    }
+    .verse-header strong { font-size: 13px; color: #3c4043; }
+
+    #verseContent {
+      padding: 10px; border-radius: 8px; background: #f8f9fa; border: 1px solid #e8eaed;
+      min-height: 60px; max-height: 50vh; overflow-y: auto; font-size: 14px; line-height: 1.65;
+    }
+    #verseContent sup { font-size: 0.7em; color: #1a73e8; font-weight: 700; margin-right: 2px; }
+    #verseContent .svp-passage-text { display: block; }
+    #verseContent em { color: #d93025; }
+    #verseContent h4 { margin: 10px 0 4px; font-size: 13px; color: #5f6368; }
+
+    /* Interlinear */
+    .il-verse { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; align-items: flex-start; }
+    .il-word {
+      display: inline-flex; flex-direction: column; align-items: center; padding: 3px 6px;
+      border-radius: 4px; background: #e8f0fe; font-size: 13px; line-height: 1.3;
+    }
+    .il-eng { font-weight: 500; color: #202124; }
+    .il-num { font-size: 0.7em; color: #1a73e8; font-family: monospace; text-decoration: underline; cursor: pointer; }
+    .il-num:hover { color: #174ea6; }
+
+    /* Audio */
+    #audioSection { display: none; margin-top: 8px; }
+    #audioPlayer { width: 100%; border-radius: 6px; }
+
+    .divider { height: 1px; background: #e8eaed; margin: 12px 0; }
+    .hint { font-size: 11px; color: #80868b; margin-top: 4px; }
+
+    /* Loading spinner */
+    .spinner { display: inline-block; width: 16px; height: 16px; border: 2px solid #dadce0; border-top-color: #1a73e8; border-radius: 50%; animation: spin 0.6s linear infinite; vertical-align: middle; margin-right: 6px; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <h3>Scripture Verse Popup</h3>
+
+  <div class="section">
+    <label for="refInput">Reference</label>
+    <div style="display:flex; gap:6px;">
+      <input type="text" id="refInput" placeholder="e.g. John 3:16 or Romans 8:28-30" style="flex:1;">
+      <button class="btn btn-primary" id="lookupBtn" onclick="doLookup()">Look Up</button>
+    </div>
+    <p class="hint">Or select text in the document and click "Get Selection"</p>
+  </div>
+
+  <div class="section">
+    <button class="btn btn-secondary" onclick="getSelection()">Get Selection</button>
+  </div>
+
+  <div class="section">
+    <label for="translationSelect">Translation</label>
+    <select id="translationSelect" onchange="switchTranslation()"></select>
+  </div>
+
+  <div id="status"></div>
+
+  <div class="divider"></div>
+
+  <div id="verseArea" style="display:none;">
+    <div class="verse-header">
+      <strong id="verseRef"></strong>
+      <div>
+        <button class="btn-icon" title="Copy" onclick="copyVerse()">&#x1F4CB;</button>
+        <button class="btn-icon" title="Read Aloud" onclick="readAloud()">&#x1F50A;</button>
+        <button class="btn-icon" id="audioBtnIcon" title="Play Chapter Audio" onclick="toggleAudio()" style="display:none;">&#x1F3A7;</button>
+      </div>
+    </div>
+    <div id="verseContent"></div>
+    <div id="audioSection">
+      <audio id="audioPlayer" controls></audio>
+    </div>
+  </div>
+
+  <script>
+    var currentRef = '';
+    var currentTranslation = '';
+    var currentAudioLinks = null;
+    var speechActive = false;
+
+    // Initialize
+    (function init() {
+      google.script.run.withSuccessHandler(function(settings) {
+        currentTranslation = settings.defaultTranslation || 'bsb';
+        loadTranslations(settings.translationCategory || 'main');
+      }).getSettings();
+    })();
+
+    function loadTranslations(category) {
+      google.script.run.withSuccessHandler(function(translations) {
+        var sel = document.getElementById('translationSelect');
+        sel.innerHTML = '';
+        var keys = Object.keys(translations).sort(function(a,b) {
+          return translations[a].displayName.localeCompare(translations[b].displayName);
+        });
+        for (var i = 0; i < keys.length; i++) {
+          var opt = document.createElement('option');
+          opt.value = keys[i];
+          opt.textContent = translations[keys[i]].displayName;
+          if (keys[i] === currentTranslation) opt.selected = true;
+          sel.appendChild(opt);
+        }
+        if (!sel.value && keys.length > 0) sel.value = keys[0];
+        currentTranslation = sel.value;
+      }).getTranslations(category);
+    }
+
+    function setStatus(msg, isError) {
+      var el = document.getElementById('status');
+      el.className = isError ? 'error' : '';
+      el.innerHTML = msg;
+    }
+
+    function getSelection() {
+      setStatus('<span class="spinner"></span> Reading selection...', false);
+      google.script.run.withSuccessHandler(function(text) {
+        if (text) {
+          document.getElementById('refInput').value = text;
+          setStatus('Got: "' + text + '"', false);
+          doLookup();
+        } else {
+          setStatus('No text selected in the document. Highlight a scripture reference first.', true);
+        }
+      }).withFailureHandler(function(err) {
+        setStatus('Error reading selection: ' + err.message, true);
+      }).getSelectedText();
+    }
+
+    function doLookup() {
+      var ref = document.getElementById('refInput').value.trim();
+      if (!ref) { setStatus('Enter a scripture reference or select text from the document.', true); return; }
+      currentRef = ref;
+      var key = document.getElementById('translationSelect').value;
+      currentTranslation = key;
+      setStatus('<span class="spinner"></span> Loading...', false);
+      document.getElementById('verseArea').style.display = 'none';
+
+      google.script.run.withSuccessHandler(function(result) {
+        if (result.error) {
+          setStatus(result.error, true);
+          return;
+        }
+        setStatus('', false);
+        document.getElementById('verseRef').textContent = result.reference + ' (' + getTranslationName(key) + ')';
+        document.getElementById('verseContent').innerHTML = result.html;
+        document.getElementById('verseArea').style.display = '';
+
+        // Audio
+        currentAudioLinks = result.audioLinks;
+        var audioBtnIcon = document.getElementById('audioBtnIcon');
+        var audioSection = document.getElementById('audioSection');
+        if (currentAudioLinks && Object.keys(currentAudioLinks).length > 0) {
+          audioBtnIcon.style.display = '';
+          var firstUrl = Object.values(currentAudioLinks)[0];
+          document.getElementById('audioPlayer').src = firstUrl;
+          audioSection.style.display = '';
+        } else {
+          audioBtnIcon.style.display = 'none';
+          audioSection.style.display = 'none';
+        }
+      }).withFailureHandler(function(err) {
+        setStatus('Error: ' + err.message, true);
+      }).fetchVerse(key, ref);
+    }
+
+    function switchTranslation() {
+      if (currentRef) doLookup();
+    }
+
+    function getTranslationName(key) {
+      var sel = document.getElementById('translationSelect');
+      for (var i = 0; i < sel.options.length; i++) {
+        if (sel.options[i].value === key) return sel.options[i].textContent;
+      }
+      return key;
+    }
+
+    function copyVerse() {
+      var el = document.getElementById('verseContent');
+      var text = el.innerText || el.textContent;
+      var ref = document.getElementById('verseRef').textContent;
+      var full = ref + '\n\n' + text;
+      // Use textarea hack (no navigator.clipboard in Apps Script sidebar sandboxed iframe)
+      var ta = document.createElement('textarea');
+      ta.value = full; ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); setStatus('Copied to clipboard!', false); }
+      catch(e) { setStatus('Copy failed — select and copy manually.', true); }
+      document.body.removeChild(ta);
+    }
+
+    function readAloud() {
+      if (speechActive) {
+        window.speechSynthesis.cancel();
+        speechActive = false;
+        return;
+      }
+      var text = (document.getElementById('verseContent').innerText || '').trim();
+      if (!text) return;
+      var utt = new SpeechSynthesisUtterance(text);
+      utt.rate = 0.95; utt.pitch = 1;
+      utt.onend = function() { speechActive = false; };
+      window.speechSynthesis.speak(utt);
+      speechActive = true;
+    }
+
+    function toggleAudio() {
+      var player = document.getElementById('audioPlayer');
+      if (player.paused) player.play(); else player.pause();
+    }
+  </script>
+</body>
+</html>
